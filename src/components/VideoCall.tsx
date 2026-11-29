@@ -103,6 +103,9 @@ export default function VideoCall({ contact, callId, call, role, onCallUpdated, 
   const [vslStatus, setVslStatus] = useState<VslCaptureStatus>('Ready');
   const [vslGap, setVslGap] = useState<string | null>(null);
   const glossBuffer = useRef(new GlossSequenceBuffer());
+  const aiCandidateRef = useRef<{ letter: string; count: number } | null>(null);
+  const aiHeldLetterRef = useRef<string | null>(null);
+  const aiNoHandCountRef = useRef(0);
   const { localVideoRef, remoteVideoRef, localStreamRef, state: mediaState, error: mediaError, remoteVideoReady } =
     useWebRtcCall(call, getStoredUser()?.userId, cameraActive, micActive);
   // MVP call roles: the receiver signs and the caller views. Only the signer's local camera is sent to AI.
@@ -115,6 +118,7 @@ export default function VideoCall({ contact, callId, call, role, onCallUpdated, 
     callId,
     active: aiCaptureActive && recognitionMode === 'ALPHABET',
     onPrediction: (prediction: AiFrameResponse) => {
+      aiNoHandCountRef.current = 0;
       setLatestPrediction({
         eventId: `local-ai-${prediction.timestamp}`,
         type: 'AI_SIGN_PREDICTION',
@@ -124,6 +128,28 @@ export default function VideoCall({ contact, callId, call, role, onCallUpdated, 
         confidence: prediction.confidence,
         timestamp: prediction.timestamp,
       });
+      if (prediction.confidence < 0.75) {
+        aiCandidateRef.current = null;
+        return;
+      }
+      if (prediction.letter === aiHeldLetterRef.current) {
+        aiCandidateRef.current = null;
+        return;
+      }
+      const candidate = aiCandidateRef.current;
+      aiCandidateRef.current = candidate?.letter === prediction.letter
+        ? { letter: candidate.letter, count: candidate.count + 1 }
+        : { letter: prediction.letter, count: 1 };
+      if (aiCandidateRef.current.count >= 3) {
+        aiHeldLetterRef.current = prediction.letter;
+        aiCandidateRef.current = null;
+        setAiText((current) => `${current ?? ''}${prediction.letter}`);
+      }
+    },
+    onNoHand: () => {
+      aiCandidateRef.current = null;
+      aiNoHandCountRef.current = Math.min(aiNoHandCountRef.current + 1, 2);
+      if (aiNoHandCountRef.current >= 2) aiHeldLetterRef.current = null;
     },
     ...aiSource,
   });
@@ -158,6 +184,9 @@ export default function VideoCall({ contact, callId, call, role, onCallUpdated, 
     glossBuffer.current = new GlossSequenceBuffer();
     setAiText(null);
     setTextActionError(null);
+    aiCandidateRef.current = null;
+    aiHeldLetterRef.current = null;
+    aiNoHandCountRef.current = 0;
     if (call.status !== 'ACCEPTED' || !Number.isSafeInteger(callId) || callId <= 0) {
       setAiConnectionState('idle');
       return;
@@ -341,6 +370,10 @@ export default function VideoCall({ contact, callId, call, role, onCallUpdated, 
                 setVslWord(null);
                 setVslGlosses([]);
                 setVslGap(null);
+                setAiText('');
+                aiCandidateRef.current = null;
+                aiHeldLetterRef.current = null;
+                aiNoHandCountRef.current = 0;
                 glossBuffer.current = new GlossSequenceBuffer();
                 setVslStatus('Ready');
                 setRecognitionMode(event.target.value as 'ALPHABET' | 'VSL_WORDS');
@@ -350,7 +383,7 @@ export default function VideoCall({ contact, callId, call, role, onCallUpdated, 
               <option value="VSL_WORDS">Từ VSL</option>
             </select>}
             <span className="block text-[10px] font-bold tracking-widest text-brand-secondary">{recognitionMode === 'ALPHABET' ? 'AI SIGN' : 'VSL WORD'}</span>
-            <span className="block text-2xl font-black">{recognitionMode === 'ALPHABET' ? (latestPrediction?.letter ?? '—') : (vslWord?.action ?? '—')}</span>
+            <span className="block max-w-[260px] break-words text-2xl font-black">{recognitionMode === 'ALPHABET' ? (aiText || '—') : (vslWord?.action ?? '—')}</span>
             <span className="block text-[10px] text-neutral-300">{recognitionMode === 'ALPHABET'
               ? (latestPrediction ? `Confidence: ${Math.round(latestPrediction.confidence * 100)}%` : 'Đang chờ nhận diện')
               : (aiConnectionState !== 'online' ? 'Connecting' : `${vslStatus}${vslWord ? ` · FINAL ${Math.round(vslWord.confidence * 100)}%` : ''}`)}</span>

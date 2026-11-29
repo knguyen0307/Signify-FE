@@ -12,12 +12,15 @@ interface CaptureOptions {
   videoRef: RefObject<HTMLVideoElement | null>;
   streamRef: RefObject<MediaStream | null>;
   onPrediction?: (prediction: AiFrameResponse) => void;
+  onNoHand?: () => void;
 }
 
-export function useAiFrameCapture({ callId, active, videoRef, streamRef, onPrediction }: CaptureOptions) {
+export function useAiFrameCapture({ callId, active, videoRef, streamRef, onPrediction, onNoHand }: CaptureOptions) {
   const [unavailable, setUnavailable] = useState(false);
   const onPredictionRef = useRef(onPrediction);
+  const onNoHandRef = useRef(onNoHand);
   onPredictionRef.current = onPrediction;
+  onNoHandRef.current = onNoHand;
 
   useEffect(() => {
     if (!active || !Number.isSafeInteger(callId) || callId <= 0) return;
@@ -84,6 +87,7 @@ export function useAiFrameCapture({ callId, active, videoRef, streamRef, onPredi
           }).catch((error: unknown) => {
             if (disposed || captureGeneration !== generation) return;
             const status = (error as { status?: number })?.status;
+            if (status === 422) onNoHandRef.current?.();
             if (status !== 422) setUnavailable(true);
             retryAt = Date.now() + (status === 422 ? 1000 : 3000);
           }).finally(() => {
