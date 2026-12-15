@@ -1,42 +1,36 @@
-## AI frame source for MVP calls
+# Signify - Web Frontend
 
-For the current call flow, the caller is the hearing viewer and the receiver is the signer. `App.tsx` assigns `SIGNER` only when the authenticated user's ID matches `receiverId`; all other clients receive `VIEWER`. Only `SIGNER` captures its existing local WebRTC camera for AI. Both participants may still receive `AI_SIGN_PREDICTION` events and see the subtitle.
+Web app that helps deaf and hearing people communicate through 1-on-1 video calls, with AI translation of a limited set of Vietnamese signs into text. No app installation needed.
 
-This role is enforced in the frontend only. The backend prediction endpoint still accepts images from either authenticated participant in an active call; a direct API client can submit viewer frames. A trusted signer identity and server-side enforcement are required before treating this as a security boundary.
+> Fork of the team repository [EXE101-Signify/Signify-FE](https://github.com/EXE101-Signify/Signify-FE). The backend lives in [Signify-BE](https://github.com/EXE101-Signify/Signify-BE). University team project, 2026.
 
-<div align="center">
-<img width="1200" height="475" alt="GHBanner" src="https://ai.google.dev/static/site-assets/images/share-ais-513315318.png" />
-</div>
+## My contribution
 
-# Run and deploy your AI Studio app
+I worked on the **user interface** ([my commits](https://github.com/EXE101-Signify/Signify-FE/commits/main/?author=knguyen0307)).
 
-This contains everything you need to run your app locally.
+- **App layout:** desktop layout and shared components (buttons, inputs, page header, section card)
+- **Authentication UI:** register, forgot password, OTP verification and reset password screens
+- **Chat UI:** conversation list, chat panel and conversation info
+- **Account UI:** profile, settings and notifications pages
 
-View your app in AI Studio: https://ai.studio/apps/478f7eea-43c6-4680-98f3-d193c61ac8e9
+Video calling, AI integration and the backend were built by my teammates.
 
-## Run Locally
+## Features
 
-**Prerequisites:**  Node.js
+- 1-on-1 video calls in the browser (WebRTC)
+- Sign-to-text subtitles during calls (beta, limited vocabulary)
+- Chat, friends and notifications
 
+## Tech stack
 
-1. Install dependencies:
-   `npm install`
-2. Set the `GEMINI_API_KEY` in [.env.local](.env.local) to your Gemini API key
-3. Run the app:
-   `npm run dev`
+React, TypeScript, Vite, Tailwind CSS, React Router, STOMP over WebSocket, WebRTC
 
-## One-to-one WebRTC calls
+## Run locally
 
-Accepted calls use the authenticated STOMP connection for signaling at
-`/app/calls/{callId}/webrtc` and `/user/queue/calls/{callId}/webrtc`.
-The receiver sends `WEBRTC_READY` until the caller's offer arrives. Offer,
-answer, and ICE messages are transient; media flows directly between browsers.
-The existing backend call status and participant checks authorize every signal.
+You need Node.js and a running Signify backend. Sign translation also needs the team's AI service.
 
-Set `VITE_WEBRTC_ICE_SERVERS` to a JSON array of `RTCIceServer` entries when
-deploying, for example `[{"urls":"stun:stun.l.google.com:19302"}]`.
-Without it, the frontend uses that public STUN server. STUN alone may fail
-across restrictive NATs or firewalls; production deployments may need TURN.
-The current call does not renegotiate after media failure. A STOMP reconnect
-reuses the peer connection and resends an outstanding offer or answer, but
-cannot guarantee recovery of ICE candidates lost before delivery.
+```bash
+npm install
+cp .env.example .env   # set VITE_API_BASE_URL and VITE_AI_BASE_URL
+npm run dev
+```
